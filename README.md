@@ -12,7 +12,7 @@
 
 <br/>
 
-**[Скачать готовый APK (v2.6.0)](https://github.com/Arhip4ik/arhiplab-diary/releases/latest)**
+**[Скачать готовый APK (v2.6.1)](https://github.com/Arhip4ik/arhiplab-diary/releases/latest)**
 
 </div>
 
