@@ -9,10 +9,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
@@ -48,10 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +65,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.nothing.diary.R
 import com.nothing.diary.data.local.AppLogger
 import com.nothing.diary.data.local.SessionManager
+import com.nothing.diary.ui.common.LegalDocDialog
+import com.nothing.diary.ui.common.LegalDocType
 import com.nothing.diary.ui.theme.DotMatrixClock
 import com.nothing.diary.ui.theme.NothingBlack
 import com.nothing.diary.ui.theme.NothingBorder
@@ -77,6 +85,10 @@ fun AuthScreen(
     val portalUrl = SessionManager.DEFAULT_PORTAL_URL
     val targetRedirect = SessionManager.DEFAULT_TARGET_REDIRECT
     var showWebView by remember { mutableStateOf(false) }
+    var acceptedTerms by remember { mutableStateOf(false) }
+    var acceptedPrivacy by remember { mutableStateOf(false) }
+    var activeLegalDoc by remember { mutableStateOf<LegalDocType?>(null) }
+    val canSignIn = acceptedTerms && acceptedPrivacy
 
     if (showWebView) {
         PortalWebViewScreen(
@@ -182,30 +194,60 @@ fun AuthScreen(
             }
 
             Column(modifier = Modifier.padding(top = 24.dp)) {
+                LegalConsentRow(
+                    checked = acceptedTerms,
+                    prefixText = "Я принимаю ",
+                    linkText = "Условия использования",
+                    onToggle = { acceptedTerms = !acceptedTerms },
+                    onOpenDoc = { activeLegalDoc = LegalDocType.TERMS }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                LegalConsentRow(
+                    checked = acceptedPrivacy,
+                    prefixText = "Я согласен с ",
+                    linkText = "Политикой конфиденциальности",
+                    onToggle = { acceptedPrivacy = !acceptedPrivacy },
+                    onOpenDoc = { activeLegalDoc = LegalDocType.PRIVACY }
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                val loginBgColor by animateColorAsState(
+                    targetValue = if (canSignIn) NothingWhite else NothingSurface,
+                    animationSpec = tween(200),
+                    label = "LoginBtnBg"
+                )
+                val loginContentColor by animateColorAsState(
+                    targetValue = if (canSignIn) NothingBlack else NothingMuted,
+                    animationSpec = tween(200),
+                    label = "LoginBtnContent"
+                )
+
                 Button(
                     onClick = { showWebView = true },
+                    enabled = canSignIn,
                     shape = RoundedCornerShape(24.dp),
+                    border = if (canSignIn) null else BorderStroke(1.dp, NothingBorder),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NothingWhite,
-                        contentColor = NothingBlack
+                        containerColor = loginBgColor,
+                        contentColor = loginContentColor,
+                        disabledContainerColor = loginBgColor,
+                        disabledContentColor = loginContentColor
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Image(
+                        painter = painterResource(R.drawable.ic_gosuslugi),
+                        contentDescription = null,
                         modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(androidx.compose.ui.graphics.Color.White)
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_gosuslugi),
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .alpha(if (canSignIn) 1f else 0.38f)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "ВОЙТИ ЧЕРЕЗ ГОСУСЛУГИ",
@@ -239,6 +281,82 @@ fun AuthScreen(
                     )
                 }
             }
+        }
+    }
+
+    activeLegalDoc?.let { docType ->
+        LegalDocDialog(
+            docType = docType,
+            onDismiss = { activeLegalDoc = null }
+        )
+    }
+}
+
+@Composable
+private fun LegalConsentRow(
+    checked: Boolean,
+    prefixText: String,
+    linkText: String,
+    onToggle: () -> Unit,
+    onOpenDoc: () -> Unit
+) {
+    val boxBg by animateColorAsState(
+        targetValue = if (checked) NothingRed else NothingSurface,
+        animationSpec = tween(150),
+        label = "ConsentBoxBg"
+    )
+    val boxBorder by animateColorAsState(
+        targetValue = if (checked) NothingRed else NothingBorder,
+        animationSpec = tween(150),
+        label = "ConsentBoxBorder"
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .padding(vertical = 2.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(boxBg)
+                .border(1.dp, boxBorder, RoundedCornerShape(6.dp))
+                .clickable(onClick = onToggle)
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = prefixText,
+                fontSize = 12.sp,
+                color = NothingMuted,
+                modifier = Modifier.clickable(onClick = onToggle)
+            )
+            Text(
+                text = linkText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline,
+                color = NothingWhite,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(onClick = onOpenDoc)
+            )
         }
     }
 }

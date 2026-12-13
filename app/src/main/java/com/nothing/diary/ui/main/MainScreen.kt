@@ -14,10 +14,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -89,6 +91,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nothing.diary.ui.common.LegalDocDialog
+import com.nothing.diary.ui.common.LegalDocType
 import com.nothing.diary.ui.theme.DotMatrixClock
 import com.nothing.diary.ui.theme.NothingBlack
 import com.nothing.diary.ui.theme.NothingBorder
@@ -505,34 +509,59 @@ private fun NothingBottomBar(
             border = BorderStroke(1.dp, NothingBorder),
             modifier = Modifier
                 .weight(1f)
-                .height(58.dp)
+                .height(62.dp)
         ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(4.dp)
-            ) {
-                val tabs = MainTab.entries
-                val tabWidth = maxWidth / tabs.size
-                val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
-                val indicatorOffset by animateDpAsState(
-                    targetValue = tabWidth * selectedIndex,
-                    animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "BottomBarPillOffset"
-                )
+            Box(modifier = Modifier.fillMaxSize()) {
+                val dotColor = NothingWhite.copy(alpha = 0.06f)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val step = 8.dp.toPx()
+                    val radius = 0.9.dp.toPx()
+                    var x = step * 0.75f
+                    while (x < size.width - step * 0.5f) {
+                        var y = step * 0.75f
+                        while (y < size.height - step * 0.5f) {
+                            drawCircle(
+                                color = dotColor,
+                                radius = radius,
+                                center = Offset(x, y)
+                            )
+                            y += step
+                        }
+                        x += step
+                    }
+                }
 
-                // Sliding white pill behind the active tab
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
-                        .offset(x = indicatorOffset)
-                        .width(tabWidth)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(NothingWhite)
-                )
+                        .fillMaxSize()
+                        .padding(4.dp)
+                ) {
+                    val tabs = MainTab.entries
+                    val tabWidth = maxWidth / tabs.size
+                    val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
+                    val indicatorOffset by animateDpAsState(
+                        targetValue = tabWidth * selectedIndex,
+                        animationSpec = spring(
+                            dampingRatio = 0.78f,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "BottomBarPillOffset"
+                    )
+
+                    // Outlined subtle pill behind active tab
+                    Box(
+                        modifier = Modifier
+                            .offset(x = indicatorOffset)
+                            .width(tabWidth)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(NothingWhite.copy(alpha = 0.07f))
+                            .border(
+                                width = 1.dp,
+                                color = NothingWhite.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(26.dp)
+                            )
+                    )
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -541,7 +570,7 @@ private fun NothingBottomBar(
                     tabs.forEach { tab ->
                         val selected = tab == selectedTab
                         val contentColor by animateColorAsState(
-                            targetValue = if (selected) NothingBlack else NothingMuted,
+                            targetValue = if (selected) NothingWhite else NothingMuted,
                             animationSpec = tween(durationMillis = 200),
                             label = "TabContentColor"
                         )
@@ -583,10 +612,10 @@ private fun NothingBottomBar(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tab.shortLabel,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 9.sp,
-                                letterSpacing = 0.4.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.6.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 color = contentColor
@@ -594,6 +623,7 @@ private fun NothingBottomBar(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -1318,11 +1348,14 @@ private fun SettingsSheetContent(
     onSelectTheme: (AppThemeMode) -> Unit,
     onClose: () -> Unit
 ) {
+    var activeLegalDoc by remember { mutableStateOf<LegalDocType?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp)
+            .padding(bottom = 20.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1460,6 +1493,46 @@ private fun SettingsSheetContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        Text(
+            text = "ДОКУМЕНТЫ",
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            letterSpacing = 1.4.sp,
+            color = NothingMuted
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            LegalDocType.entries.forEach { docType ->
+                Surface(
+                    color = NothingSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, NothingBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { activeLegalDoc = docType }
+                ) {
+                    Text(
+                        text = if (docType == LegalDocType.TERMS) "УСЛОВИЯ" else "ПРИВАТНОСТЬ",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.sp,
+                        color = NothingWhite,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         Surface(
             color = NothingSurface,
             shape = RoundedCornerShape(16.dp),
@@ -1488,5 +1561,12 @@ private fun SettingsSheetContent(
                 )
             }
         }
+    }
+
+    activeLegalDoc?.let { docType ->
+        LegalDocDialog(
+            docType = docType,
+            onDismiss = { activeLegalDoc = null }
+        )
     }
 }

@@ -30,13 +30,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -52,6 +56,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1995,8 +2000,10 @@ fun GradesTabContent(
     }
 
     calcTarget?.let { target ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { calcTarget = null },
+            sheetState = sheetState,
             containerColor = NothingBlack,
             contentColor = NothingWhite
         ) {
@@ -2039,8 +2046,9 @@ private fun GradeCalculatorSheetContent(target: GradeCalcTarget) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp)
+            .padding(bottom = 20.dp)
     ) {
         Text(
             text = "КАЛЬКУЛЯТОР // ${target.periodLabel}",
@@ -2141,43 +2149,50 @@ private fun GradeCalculatorSheetContent(target: GradeCalcTarget) {
                 color = NothingMuted
             )
         } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 132.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
-                target.existingMarks.forEach { (s, w) ->
-                    Surface(
-                        color = if (s == 5) NothingWhite else NothingSurface,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, NothingBorder)
-                    ) {
-                        Text(
-                            text = if (w > 1) "$s×$w" else "$s",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = if (s == 5) NothingBlack else NothingWhite,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    target.existingMarks.forEach { (s, w) ->
+                        Surface(
+                            color = if (s == 5) NothingWhite else NothingSurface,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, NothingBorder)
+                        ) {
+                            Text(
+                                text = if (w > 1) "$s×$w" else "$s",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = if (s == 5) NothingBlack else NothingWhite,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                     }
-                }
-                simulated.forEachIndexed { idx, (s, w) ->
-                    Surface(
-                        color = NothingSurfaceElevated,
-                        shape = CircleShape,
-                        border = BorderStroke(1.5.dp, NothingRed),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { simulated.removeAt(idx) }
-                    ) {
-                        Text(
-                            text = if (w > 1) "+$s×$w" else "+$s",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = NothingWhite,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                    simulated.forEachIndexed { idx, (s, w) ->
+                        Surface(
+                            color = NothingSurfaceElevated,
+                            shape = CircleShape,
+                            border = BorderStroke(1.5.dp, NothingRed),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { simulated.removeAt(idx) }
+                        ) {
+                            Text(
+                                text = if (w > 1) "+$s×$w" else "+$s",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = NothingWhite,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }

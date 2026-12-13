@@ -8,5 +8,6 @@ keystore.properties
 *.keystore
 build/
 app/build/
+releases/
 captures/
 .DS_Store
