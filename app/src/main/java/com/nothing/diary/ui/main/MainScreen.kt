@@ -1,0 +1,1492 @@
+package com.nothing.diary.ui.main
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import android.widget.Toast
+import com.nothing.diary.BuildConfig
+import com.nothing.diary.data.local.AppLogger
+import com.nothing.diary.data.local.AppThemeMode
+import com.nothing.diary.data.local.LessonEntity
+import com.nothing.diary.data.remote.LessonDetailInfo
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Grade
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nothing.diary.ui.theme.DotMatrixClock
+import com.nothing.diary.ui.theme.NothingBlack
+import com.nothing.diary.ui.theme.NothingBorder
+import com.nothing.diary.ui.theme.NothingMuted
+import com.nothing.diary.ui.theme.NothingOffWhite
+import com.nothing.diary.ui.theme.NothingRed
+import com.nothing.diary.ui.theme.NothingSurface
+import com.nothing.diary.ui.theme.NothingSurfaceElevated
+import com.nothing.diary.ui.theme.NothingWhite
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
+
+private enum class QuickAddMode(val label: String) {
+    HOMEWORK("ДЗ"),
+    WALL("СТЕНА")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(
+    viewModel: MainViewModel,
+    onLoggedOut: () -> Unit
+) {
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val selectedLessonDate by viewModel.selectedLessonDate.collectAsStateWithLifecycle()
+    val selectedHomeworkDate by viewModel.selectedHomeworkDate.collectAsStateWithLifecycle()
+    val showAllHomeworkInWeek by viewModel.showAllHomeworkInWeek.collectAsStateWithLifecycle()
+    val selectedGradesDate by viewModel.selectedGradesDate.collectAsStateWithLifecycle()
+    val showAllGradesInWeek by viewModel.showAllGradesInWeek.collectAsStateWithLifecycle()
+    val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
+    val selectedLessonDetail by viewModel.selectedLessonDetail.collectAsStateWithLifecycle()
+    val isLoadingLessonDetail by viewModel.isLoadingLessonDetail.collectAsStateWithLifecycle()
+    val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+    val syncDiagnostics by viewModel.syncDiagnostics.collectAsStateWithLifecycle()
+    val studentClass by viewModel.studentClass.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+
+    val wallPosts by viewModel.wallPosts.collectAsStateWithLifecycle()
+    val homework by viewModel.homework.collectAsStateWithLifecycle()
+    val lessons by viewModel.lessons.collectAsStateWithLifecycle()
+    val grades by viewModel.grades.collectAsStateWithLifecycle()
+    val subjectSummaries by viewModel.subjectSummaries.collectAsStateWithLifecycle()
+
+    var showQuickAddSheet by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var showLogsSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
+
+    Scaffold(
+        containerColor = NothingBlack,
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NothingBlack)
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showDiagnosticsDialog = true }
+                            .padding(vertical = 4.dp, horizontal = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(NothingRed)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val headerBanner = if (studentClass.isNotBlank()) {
+                            "$studentClass · $statusBanner ⓘ"
+                        } else {
+                            "$statusBanner ⓘ"
+                        }
+                        Text(
+                            text = headerBanner,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.4.sp,
+                            color = NothingMuted
+                        )
+                    }
+
+                    Row {
+                        IconButton(
+                            onClick = { viewModel.sync() },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Обновить",
+                                tint = NothingWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(2.dp))
+                        IconButton(
+                            onClick = { showSettingsSheet = true },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Настройки",
+                                tint = NothingWhite,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(2.dp))
+                        IconButton(
+                            onClick = { showLogoutConfirm = true },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                contentDescription = "Выйти",
+                                tint = NothingMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                DotMatrixClock(
+                    dotSize = 4.dp,
+                    dotSpacing = 2.5.dp,
+                    onFiveTaps = { showLogsSheet = true }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LiveLessonTimerBanner(
+                    lessons = lessons,
+                    onJumpToLessons = { viewModel.selectTab(MainTab.LESSONS) }
+                )
+
+                if (isSyncing) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        color = NothingRed,
+                        trackColor = NothingSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                    )
+                }
+            }
+        },
+        bottomBar = {
+            NothingBottomBar(
+                selectedTab = selectedTab,
+                onSelectTab = viewModel::selectTab,
+                onAddClick = { showQuickAddSheet = true }
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(NothingBlack)
+                .padding(innerPadding)
+        ) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    val enterOffset = { width: Int -> if (forward) width / 6 else -width / 6 }
+                    val exitOffset = { width: Int -> if (forward) -width / 8 else width / 8 }
+                    (slideInHorizontally(
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                        initialOffsetX = enterOffset
+                    ) + fadeIn(animationSpec = tween(durationMillis = 220))) togetherWith
+                        (slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            targetOffsetX = exitOffset
+                        ) + fadeOut(animationSpec = tween(durationMillis = 160)))
+                },
+                label = "MainTabTransition"
+            ) { tab ->
+                when (tab) {
+                    MainTab.WALL -> WallTabContent(
+                        posts = wallPosts,
+                        onTogglePinPost = viewModel::toggleWallPostPinned,
+                        onDeletePost = viewModel::deleteWallPost
+                    )
+                    MainTab.HOMEWORK -> HomeworkTabContent(
+                        items = homework,
+                        selectedDate = selectedHomeworkDate,
+                        showAllWeek = showAllHomeworkInWeek,
+                        onSelectDate = viewModel::selectHomeworkDate,
+                        onToggleShowAllWeek = viewModel::toggleShowAllHomeworkInWeek,
+                        onShiftWeek = viewModel::shiftHomeworkWeek,
+                        onToggleDone = viewModel::toggleHomework,
+                        onDeleteHomework = viewModel::deleteHomework
+                    )
+                    MainTab.LESSONS -> LessonsTabContent(
+                        lessons = lessons,
+                        selectedDate = selectedLessonDate,
+                        onSelectDate = viewModel::selectLessonDate,
+                        onShiftWeek = viewModel::shiftLessonWeek,
+                        onLessonClick = viewModel::openLessonDetail
+                    )
+                    MainTab.GRADES -> GradesTabContent(
+                        grades = grades,
+                        subjectSummaries = subjectSummaries,
+                        selectedDate = selectedGradesDate,
+                        showAllWeek = showAllGradesInWeek,
+                        onSelectDate = viewModel::selectGradesDate,
+                        onToggleShowAllWeek = viewModel::toggleShowAllGradesInWeek,
+                        onShiftWeek = viewModel::shiftGradesWeek
+                    )
+                }
+            }
+        }
+    }
+
+    selectedLessonDetail?.let { detail ->
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissLessonDetail,
+            containerColor = NothingBlack,
+            contentColor = NothingWhite
+        ) {
+            LessonDetailSheetContent(
+                detail = detail,
+                isLoading = isLoadingLessonDetail
+            )
+        }
+    }
+
+    if (showLogsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showLogsSheet = false },
+            containerColor = NothingBlack,
+            contentColor = NothingWhite
+        ) {
+            DevLogsSheetContent(
+                syncDiagnostics = syncDiagnostics,
+                roomStats = "lessons=${lessons.size} | hw=${homework.size} | grades=${grades.size} | subj=${subjectSummaries.size}",
+                onClose = { showLogsSheet = false }
+            )
+        }
+    }
+
+    if (showSettingsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSettingsSheet = false },
+            containerColor = NothingBlack,
+            contentColor = NothingWhite
+        ) {
+            SettingsSheetContent(
+                themeMode = themeMode,
+                onSelectTheme = viewModel::setThemeMode,
+                onClose = { showSettingsSheet = false }
+            )
+        }
+    }
+
+    if (showDiagnosticsDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiagnosticsDialog = false },
+            containerColor = NothingSurface,
+            titleContentColor = NothingWhite,
+            textContentColor = NothingOffWhite,
+            title = {
+                Text(
+                    text = "ДИАГНОСТИКА СИНКА",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+            },
+            text = {
+                Text(
+                    text = syncDiagnostics,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiagnosticsDialog = false
+                        viewModel.sync()
+                    }
+                ) {
+                    Text(
+                        text = "ПОВТОРИТЬ",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = NothingWhite
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiagnosticsDialog = false }) {
+                    Text(
+                        text = "ЗАКРЫТЬ",
+                        fontFamily = FontFamily.Monospace,
+                        color = NothingMuted
+                    )
+                }
+            }
+        )
+    }
+
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            containerColor = NothingSurface,
+            titleContentColor = NothingWhite,
+            textContentColor = NothingOffWhite,
+            title = {
+                Text(
+                    text = "ВЫЙТИ ИЗ АККАУНТА?",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+            },
+            text = {
+                Text(
+                    text = "Сессия Мосрег + Госуслуги (WebView cookies), токены, уведомления и весь локальный кэш будут полностью удалены.",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirm = false
+                        val nm = appContext.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                        nm?.cancelAll()
+                        viewModel.logout(onLoggedOut)
+                    }
+                ) {
+                    Text(
+                        text = "ВЫЙТИ",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = NothingRed
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text(
+                        text = "ОТМЕНА",
+                        fontFamily = FontFamily.Monospace,
+                        color = NothingMuted
+                    )
+                }
+            }
+        )
+    }
+
+    if (showQuickAddSheet) {
+        val defaultMode = when (selectedTab) {
+            MainTab.WALL -> QuickAddMode.WALL
+            else -> QuickAddMode.HOMEWORK
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showQuickAddSheet = false },
+            containerColor = NothingSurface,
+            contentColor = NothingWhite
+        ) {
+            QuickAddSheetContent(
+                initialMode = defaultMode,
+                onAddHomework = { subject, task, due ->
+                    viewModel.addHomework(subject, task, due)
+                    showQuickAddSheet = false
+                },
+                onAddWallPost = { title, body ->
+                    viewModel.addWallPost(title, body)
+                    showQuickAddSheet = false
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun NothingBottomBar(
+    selectedTab: MainTab,
+    onSelectTab: (MainTab) -> Unit,
+    onAddClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(NothingBlack)
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+    ) {
+        Surface(
+            color = NothingSurface,
+            shape = RoundedCornerShape(32.dp),
+            border = BorderStroke(1.dp, NothingBorder),
+            modifier = Modifier
+                .weight(1f)
+                .height(58.dp)
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp)
+            ) {
+                val tabs = MainTab.entries
+                val tabWidth = maxWidth / tabs.size
+                val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
+                val indicatorOffset by animateDpAsState(
+                    targetValue = tabWidth * selectedIndex,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "BottomBarPillOffset"
+                )
+
+                // Sliding white pill behind the active tab
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(NothingWhite)
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = tab == selectedTab
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) NothingBlack else NothingMuted,
+                            animationSpec = tween(durationMillis = 200),
+                            label = "TabContentColor"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.08f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "TabIconScale"
+                        )
+                        val icon: ImageVector = when (tab) {
+                            MainTab.WALL -> Icons.Default.Forum
+                            MainTab.HOMEWORK -> Icons.Default.Checklist
+                            MainTab.LESSONS -> Icons.Default.Schedule
+                            MainTab.GRADES -> Icons.Default.Grade
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(24.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onSelectTab(tab) }
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = tab.label,
+                                tint = contentColor,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .scale(iconScale)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tab.shortLabel,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.4.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                color = contentColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Accent '+' button
+        Surface(
+            color = NothingWhite,
+            shape = CircleShape,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onAddClick)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Добавить",
+                    tint = NothingBlack,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAddSheetContent(
+    initialMode: QuickAddMode,
+    onAddHomework: (subject: String, task: String, dueDate: String) -> Unit,
+    onAddWallPost: (title: String, body: String) -> Unit
+) {
+    var mode by remember { mutableStateOf(initialMode) }
+    var firstField by remember { mutableStateOf("") }
+    var secondField by remember { mutableStateOf("") }
+    var thirdField by remember { mutableStateOf("ЗАВТРА") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+    ) {
+        Text(
+            text = "БЫСТРОЕ ДОБАВЛЕНИЕ // ROOM",
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            letterSpacing = 1.5.sp,
+            color = NothingWhite
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            QuickAddMode.entries.forEach { item ->
+                SheetModeChip(
+                    label = item.label,
+                    selected = mode == item,
+                    onClick = {
+                        mode = item
+                        thirdField = if (item == QuickAddMode.HOMEWORK) "ЗАВТРА" else ""
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        OutlinedTextField(
+            value = firstField,
+            onValueChange = { firstField = it },
+            singleLine = true,
+            label = {
+                Text(
+                    when (mode) {
+                        QuickAddMode.HOMEWORK -> "Предмет (напр. ФИЗИКА)"
+                        QuickAddMode.WALL -> "Заголовок поста"
+                    },
+                    color = NothingMuted
+                )
+            },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = NothingWhite,
+                unfocusedTextColor = NothingOffWhite,
+                focusedBorderColor = NothingWhite,
+                unfocusedBorderColor = NothingBorder,
+                cursorColor = NothingRed
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OutlinedTextField(
+            value = secondField,
+            onValueChange = { secondField = it },
+            minLines = 2,
+            label = {
+                Text(
+                    when (mode) {
+                        QuickAddMode.HOMEWORK -> "Задание"
+                        QuickAddMode.WALL -> "Текст заметки"
+                    },
+                    color = NothingMuted
+                )
+            },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = NothingWhite,
+                unfocusedTextColor = NothingOffWhite,
+                focusedBorderColor = NothingWhite,
+                unfocusedBorderColor = NothingBorder,
+                cursorColor = NothingRed
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (mode == QuickAddMode.HOMEWORK) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = thirdField,
+                onValueChange = { thirdField = it },
+                singleLine = true,
+                label = {
+                    Text(
+                        "Срок (напр. ПЯТНИЦА)",
+                        color = NothingMuted
+                    )
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = NothingWhite,
+                    unfocusedTextColor = NothingOffWhite,
+                    focusedBorderColor = NothingWhite,
+                    unfocusedBorderColor = NothingBorder,
+                    cursorColor = NothingRed
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Button(
+            onClick = {
+                when (mode) {
+                    QuickAddMode.HOMEWORK -> onAddHomework(firstField, secondField, thirdField)
+                    QuickAddMode.WALL -> onAddWallPost(firstField, secondField)
+                }
+            },
+            shape = RoundedCornerShape(24.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NothingWhite,
+                contentColor = NothingBlack
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            Text(
+                text = "СОХРАНИТЬ В КЭШ",
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetModeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) NothingWhite else NothingSurfaceElevated)
+            .border(1.dp, if (selected) NothingWhite else NothingBorder, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            color = if (selected) NothingBlack else NothingMuted
+        )
+    }
+}
+
+@Composable
+private fun DevLogsSheetContent(
+    syncDiagnostics: String,
+    roomStats: String,
+    onClose: () -> Unit
+) {
+    val logs by AppLogger.logs.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(540.dp)
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(NothingRed)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "ARHIPLAB // DEV LOGS · v${BuildConfig.VERSION_NAME}",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.5.sp,
+                    color = NothingWhite
+                )
+            }
+            TextButton(onClick = onClose) {
+                Text(
+                    text = "ЗАКРЫТЬ",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = NothingMuted
+                )
+            }
+        }
+
+        Surface(
+            color = NothingSurface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, NothingBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = "ROOM: $roomStats",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = NothingWhite
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = syncDiagnostics,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = NothingMuted
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                color = NothingWhite,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        val dump = "ROOM: $roomStats\n$syncDiagnostics\n---\n${AppLogger.exportText()}"
+                        clipboard.setText(AnnotatedString(dump))
+                        Toast.makeText(context, "Логи скопированы", Toast.LENGTH_SHORT).show()
+                    }
+            ) {
+                Text(
+                    text = "КОПИРОВАТЬ (${logs.size})",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = NothingBlack,
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp)
+                )
+            }
+            Surface(
+                color = NothingSurface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, NothingBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { AppLogger.clear() }
+            ) {
+                Text(
+                    text = "ОЧИСТИТЬ",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = NothingRed,
+                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(NothingSurface)
+                .border(1.dp, NothingBorder, RoundedCornerShape(14.dp))
+                .padding(10.dp)
+        ) {
+            if (logs.isEmpty()) {
+                item {
+                    Text(
+                        text = "// Логов пока нет. Нажми обновить или потыкай синк.",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = NothingMuted
+                    )
+                }
+            } else {
+                items(logs) { entry ->
+                    Text(
+                        text = "[${entry.time}] [${entry.tag}] ${entry.message}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        color = if (entry.isError) NothingRed else NothingOffWhite
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class TimerBannerState(
+    val text: String,
+    val rightBadge: String,
+    val isLiveLesson: Boolean,
+    val progress: Float? = null
+)
+
+@Composable
+private fun LiveLessonTimerBanner(
+    lessons: List<LessonEntity>,
+    onJumpToLessons: () -> Unit
+) {
+    var nowTime by remember { mutableStateOf(LocalTime.now()) }
+    var today by remember { mutableStateOf(LocalDate.now()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowTime = LocalTime.now()
+            today = LocalDate.now()
+            delay(5_000L)
+        }
+    }
+
+    val banner = remember(lessons, nowTime, today) {
+        val todayIso = today.toString()
+        val todayLessons = lessons
+            .filter { it.dateIso == todayIso && !it.teacher.startsWith("ОТМЕНЁН") }
+            .mapNotNull { l ->
+                val s = runCatching { LocalTime.parse(l.startTime) }.getOrNull() ?: return@mapNotNull null
+                val e = runCatching { LocalTime.parse(l.endTime) }.getOrNull() ?: return@mapNotNull null
+                Triple(l, s, e)
+            }
+            .sortedBy { it.second }
+
+        if (todayLessons.isEmpty()) {
+            val nextLesson = lessons
+                .filter { it.dateIso > todayIso && !it.teacher.startsWith("ОТМЕНЁН") }
+                .minWithOrNull(compareBy<LessonEntity> { it.dateIso }.thenBy { it.orderIndex })
+            if (nextLesson != null) {
+                val nextDate = runCatching { LocalDate.parse(nextLesson.dateIso) }.getOrNull()
+                val dayLabel = nextDate?.let {
+                    when (it.dayOfWeek.value) {
+                        1 -> "ПН"
+                        2 -> "ВТ"
+                        3 -> "СР"
+                        4 -> "ЧТ"
+                        5 -> "ПТ"
+                        6 -> "СБ"
+                        else -> "ВС"
+                    }
+                } ?: nextLesson.dateIso
+                TimerBannerState(
+                    text = "СЕГОДНЯ ВЫХОДНОЙ // СЛЕД.: $dayLabel ${nextLesson.startTime}",
+                    rightBadge = nextLesson.subject,
+                    isLiveLesson = false
+                )
+            } else {
+                TimerBannerState(
+                    text = "СЕГОДНЯ УРОКОВ НЕТ",
+                    rightBadge = "ARHIPLAB",
+                    isLiveLesson = false
+                )
+            }
+        } else {
+            val active = todayLessons.firstOrNull { (_, s, e) ->
+                !nowTime.isBefore(s) && nowTime.isBefore(e)
+            }
+            if (active != null) {
+                val (lesson, s, e) = active
+                val totalSec = ChronoUnit.SECONDS.between(s, e).coerceAtLeast(1)
+                val elapsedSec = ChronoUnit.SECONDS.between(s, nowTime).coerceIn(0, totalSec)
+                val remainMin = ChronoUnit.MINUTES.between(nowTime, e) + 1
+                TimerBannerState(
+                    text = "${lesson.subject} · КАБ. ${lesson.room}",
+                    rightBadge = "ЗВОНОК ЧЕРЕЗ $remainMin МИН",
+                    isLiveLesson = true,
+                    progress = elapsedSec.toFloat() / totalSec.toFloat()
+                )
+            } else {
+                val upcoming = todayLessons.firstOrNull { (_, s, _) -> nowTime.isBefore(s) }
+                if (upcoming != null) {
+                    val (nextLesson, s, _) = upcoming
+                    val waitMin = ChronoUnit.MINUTES.between(nowTime, s).coerceAtLeast(1)
+                    val isBreak = todayLessons.any { (_, _, e) -> !nowTime.isBefore(e) }
+                    val prefix = if (isBreak) "ПЕРЕМЕНА $waitMin МИН" else "ДО 1-ГО УРОКА $waitMin МИН"
+                    TimerBannerState(
+                        text = "$prefix · ${nextLesson.subject}",
+                        rightBadge = "${nextLesson.startTime} (${nextLesson.room})",
+                        isLiveLesson = false
+                    )
+                } else {
+                    TimerBannerState(
+                        text = "УРОКИ НА СЕГОДНЯ ОКОНЧЕНЫ",
+                        rightBadge = "СВОБОДА",
+                        isLiveLesson = false
+                    )
+                }
+            }
+        }
+    }
+
+    Surface(
+        color = if (banner.isLiveLesson) NothingWhite else NothingSurface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, if (banner.isLiveLesson) NothingWhite else NothingBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onJumpToLessons)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(if (banner.isLiveLesson) NothingRed else NothingMuted)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = banner.text,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.8.sp,
+                        maxLines = 1,
+                        color = if (banner.isLiveLesson) NothingBlack else NothingWhite
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = banner.rightBadge,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    color = if (banner.isLiveLesson) NothingRed else NothingMuted
+                )
+            }
+            if (banner.progress != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { banner.progress },
+                    color = NothingRed,
+                    trackColor = NothingBlack.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonDetailSheetContent(
+    detail: LessonDetailInfo,
+    isLoading: Boolean
+) {
+    val uriHandler = LocalUriHandler.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+    ) {
+        Text(
+            text = "УРОК №${detail.lesson.orderIndex} · ${detail.lesson.startTime}–${detail.lesson.endTime}",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            letterSpacing = 1.4.sp,
+            color = NothingMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = detail.lesson.subject,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 21.sp,
+            color = NothingWhite
+        )
+
+        if (isLoading) {
+            Spacer(modifier = Modifier.height(10.dp))
+            LinearProgressIndicator(
+                color = NothingRed,
+                trackColor = NothingSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Surface(
+            color = NothingSurface,
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, NothingBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "УЧИТЕЛЬ // КАБИНЕТ",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.3.sp,
+                    color = NothingMuted
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = detail.teacherFullName,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NothingWhite
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = detail.roomFull,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = NothingMuted
+                )
+            }
+        }
+
+        if (detail.topic.isNotBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = NothingWhite,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "ТЕМА УРОКА",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.3.sp,
+                        color = NothingBlack.copy(alpha = 0.65f)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = detail.topic,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = NothingBlack
+                    )
+                }
+            }
+        }
+
+        if (detail.homeworks.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = NothingSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, NothingBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "ДОМАШНЕЕ ЗАДАНИЕ",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.3.sp,
+                        color = NothingRed
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    detail.homeworks.forEachIndexed { idx, hwText ->
+                        if (idx > 0) Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = hwText,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = NothingOffWhite
+                        )
+                    }
+                }
+            }
+        }
+
+        if (detail.materials.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = NothingSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, NothingBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "МАТЕРИАЛЫ / ССЫЛКИ",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.3.sp,
+                        color = NothingMuted
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    detail.materials.forEach { mat ->
+                        Surface(
+                            color = NothingBlack,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, NothingBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = !mat.url.isNullOrBlank()) {
+                                    mat.url?.let { runCatching { uriHandler.openUri(it) } }
+                                }
+                        ) {
+                            Text(
+                                text = if (!mat.url.isNullOrBlank()) "↗ ${mat.label}" else mat.label,
+                                fontSize = 12.sp,
+                                color = if (!mat.url.isNullOrBlank()) NothingWhite else NothingOffWhite,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (detail.marks.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = NothingSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, NothingBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "ОЦЕНКИ ЗА УРОК",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.3.sp,
+                        color = NothingMuted
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    detail.marks.forEach { markStr ->
+                        Text(
+                            text = "• $markStr",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            color = NothingWhite
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSheetContent(
+    themeMode: AppThemeMode,
+    onSelectTheme: (AppThemeMode) -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(NothingRed)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "ARHIPLAB // НАСТРОЙКИ",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.5.sp,
+                    color = NothingWhite
+                )
+            }
+            TextButton(onClick = onClose) {
+                Text(
+                    text = "ГОТОВО",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = NothingMuted
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+            text = "ТЕМА ОФОРМЛЕНИЯ",
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            letterSpacing = 1.4.sp,
+            color = NothingMuted
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            AppThemeMode.entries.forEach { item ->
+                val selected = item == themeMode
+                val cardBg by animateColorAsState(
+                    targetValue = if (selected) NothingWhite else NothingSurface,
+                    animationSpec = tween(180),
+                    label = "SettingsThemeBg"
+                )
+                val cardBorder by animateColorAsState(
+                    targetValue = if (selected) NothingWhite else NothingBorder,
+                    animationSpec = tween(180),
+                    label = "SettingsThemeBorder"
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (selected) NothingBlack else NothingWhite,
+                    animationSpec = tween(180),
+                    label = "SettingsThemeLabel"
+                )
+                val subColor by animateColorAsState(
+                    targetValue = if (selected) NothingBlack.copy(alpha = 0.6f) else NothingMuted,
+                    animationSpec = tween(180),
+                    label = "SettingsThemeSub"
+                )
+
+                Surface(
+                    color = cardBg,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, cardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onSelectTheme(item) }
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp)
+                    ) {
+                        val previewBg = when (item) {
+                            AppThemeMode.DARK -> com.nothing.diary.ui.theme.NothingDarkColors.Black
+                            AppThemeMode.LIGHT -> com.nothing.diary.ui.theme.NothingLightColors.Background
+                            AppThemeMode.SYSTEM -> NothingSurfaceElevated
+                        }
+                        val previewAccent = when (item) {
+                            AppThemeMode.DARK -> com.nothing.diary.ui.theme.NothingDarkColors.White
+                            AppThemeMode.LIGHT -> com.nothing.diary.ui.theme.NothingLightColors.Ink
+                            AppThemeMode.SYSTEM -> NothingRed
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(previewBg)
+                                .border(1.dp, NothingBorder, CircleShape)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(previewAccent)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = item.label,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = labelColor
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = when (item) {
+                                AppThemeMode.DARK -> "AMOLED"
+                                AppThemeMode.LIGHT -> "NOTHING"
+                                AppThemeMode.SYSTEM -> "АВТО"
+                            },
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            color = subColor
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Surface(
+            color = NothingSurface,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, NothingBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "ARHIPLAB // HUB",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = NothingWhite
+                )
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = NothingMuted
+                )
+            }
+        }
+    }
+}
