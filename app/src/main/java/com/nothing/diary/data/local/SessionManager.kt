@@ -165,6 +165,20 @@ class SessionManager(context: Context) {
             .apply()
     }
 
+    fun getDoneHomeworkKeys(): Set<String> {
+        return prefs.getStringSet(KEY_DONE_HW_KEYS, null)?.toSet() ?: emptySet()
+    }
+
+    fun setHomeworkDoneKey(key: String, done: Boolean) {
+        val updated = HashSet(getDoneHomeworkKeys())
+        if (done) {
+            updated.add(key)
+        } else {
+            updated.remove(key)
+        }
+        prefs.edit().putStringSet(KEY_DONE_HW_KEYS, updated).apply()
+    }
+
     fun clearSession() {
         prefs.edit()
             .remove(KEY_COOKIES)
@@ -177,6 +191,7 @@ class SessionManager(context: Context) {
             .remove(KEY_NOTIF_BASELINE_SET)
             .remove(KEY_KNOWN_GRADE_IDS)
             .remove(KEY_KNOWN_HW_IDS)
+            .remove(KEY_DONE_HW_KEYS)
             .putBoolean(KEY_MOCK_SEEDED, false)
             .putBoolean(KEY_DEMO_MODE, false)
             .apply()
@@ -202,6 +217,7 @@ class SessionManager(context: Context) {
         private const val KEY_NOTIF_BASELINE_SET = "notif_baseline_set"
         private const val KEY_KNOWN_GRADE_IDS = "known_grade_ids"
         private const val KEY_KNOWN_HW_IDS = "known_hw_ids"
+        private const val KEY_DONE_HW_KEYS = "done_homework_keys"
         private const val KEY_THEME_MODE = "app_theme_mode"
         const val DEFAULT_PORTAL_URL = "https://authedu.mosreg.ru/50/"
         const val DEFAULT_TARGET_REDIRECT = "https://authedu.mosreg.ru/diary"

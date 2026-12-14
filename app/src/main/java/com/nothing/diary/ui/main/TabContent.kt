@@ -45,6 +45,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,17 +60,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -83,6 +91,9 @@ import com.nothing.diary.data.local.HomeworkEntity
 import com.nothing.diary.data.local.LessonEntity
 import com.nothing.diary.data.local.SubjectSummaryEntity
 import com.nothing.diary.data.local.WallPostEntity
+import com.nothing.diary.ui.common.buildHomeworkShareText
+import com.nothing.diary.ui.common.buildLessonsShareText
+import com.nothing.diary.ui.common.sharePlainText
 import com.nothing.diary.ui.theme.NothingBlack
 import com.nothing.diary.ui.theme.NothingBorder
 import com.nothing.diary.ui.theme.NothingMuted
@@ -103,6 +114,30 @@ private fun directionalSlideTransition(forward: Boolean): ContentTransform {
             animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
             targetOffsetX = exitOffset
         ) + fadeOut(animationSpec = tween(durationMillis = 130)))
+}
+
+private fun Modifier.horizontalSwipeAction(
+    onSwipeNext: () -> Unit,
+    onSwipePrev: () -> Unit
+): Modifier = composed {
+    val currentNext by rememberUpdatedState(onSwipeNext)
+    val currentPrev by rememberUpdatedState(onSwipePrev)
+    val thresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+    pointerInput(thresholdPx) {
+        var totalDragX = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { totalDragX = 0f },
+            onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+            onDragEnd = {
+                when {
+                    totalDragX < -thresholdPx -> currentNext()
+                    totalDragX > thresholdPx -> currentPrev()
+                }
+                totalDragX = 0f
+            },
+            onDragCancel = { totalDragX = 0f }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -394,7 +429,16 @@ fun HomeworkTabContent(
                 directionalSlideTransition(forward)
             },
             label = "HomeworkDayWeekTransition",
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .horizontalSwipeAction(
+                    onSwipeNext = {
+                        if (showAllWeek) onShiftWeek(1) else onSelectDate(selectedDate.plusDays(1))
+                    },
+                    onSwipePrev = {
+                        if (showAllWeek) onShiftWeek(-1) else onSelectDate(selectedDate.minusDays(1))
+                    }
+                )
         ) { (animDate, animMonday, animShowAll) ->
             val animWeekStartIso = animMonday.toString()
             val animWeekEndIso = animMonday.plusDays(6).toString()
@@ -414,6 +458,7 @@ fun HomeworkTabContent(
                 modifier = Modifier.fillMaxSize()
             ) {
                 item {
+                    val context = LocalContext.current
                     Surface(
                         color = NothingWhite,
                         shape = RoundedCornerShape(24.dp),
@@ -424,7 +469,7 @@ fun HomeworkTabContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (animShowAll) "ДЗ // ВСЯ НЕДЕЛЯ" else "ДЗ // $animSelectedIso",
                                     fontFamily = FontFamily.Monospace,
@@ -446,12 +491,41 @@ fun HomeworkTabContent(
                                     color = NothingBlack
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(if (pageActiveCount > 0) NothingRed else NothingBlack)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (pageItems.isNotEmpty()) {
+                                    Surface(
+                                        color = NothingBlack,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                val text = buildHomeworkShareText(animDate, animShowAll, pageItems)
+                                                sharePlainText(context, "Домашнее задание", text)
+                                            }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Share,
+                                                contentDescription = "Поделиться ДЗ",
+                                                tint = NothingWhite,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(if (pageActiveCount > 0) NothingRed else NothingBlack)
+                                )
+                            }
                         }
                     }
                 }
@@ -964,7 +1038,12 @@ fun LessonsTabContent(
             targetState = selectedDate,
             transitionSpec = { directionalSlideTransition(targetState >= initialState) },
             label = "LessonsDayTransition",
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .horizontalSwipeAction(
+                    onSwipeNext = { onSelectDate(selectedDate.plusDays(1)) },
+                    onSwipePrev = { onSelectDate(selectedDate.minusDays(1)) }
+                )
         ) { animDate ->
             val animIso = animDate.toString()
             val pageLessons = remember(lessons, animIso) {
@@ -1007,11 +1086,62 @@ fun LessonsTabContent(
                     }
                 }
             } else {
+                val context = LocalContext.current
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    item {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            Text(
+                                text = "РАСПИСАНИЕ · ${pageLessons.size} УР.",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                letterSpacing = 1.3.sp,
+                                color = NothingMuted
+                            )
+                            Surface(
+                                color = NothingSurface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, NothingBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        val text = buildLessonsShareText(animDate, pageLessons)
+                                        sharePlainText(context, "Расписание уроков", text)
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Поделиться расписанием",
+                                        tint = NothingWhite,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "ПОДЕЛИТЬСЯ",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        color = NothingWhite
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     items(pageLessons, key = { it.id }) { lesson ->
                         val startParsed = remember(lesson.startTime) {
                             runCatching { java.time.LocalTime.parse(lesson.startTime) }.getOrNull()

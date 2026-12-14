@@ -441,7 +441,11 @@ class DiaryRepository(
             }
 
             hwDeferred.await().onSuccess { resp ->
-                val hwEntities = resp.payload.orEmpty().map { it.toEntity(today) }
+                val doneKeys = sessionManager.getDoneHomeworkKeys()
+                val hwEntities = resp.payload.orEmpty().map { dto ->
+                    val entity = dto.toEntity(today)
+                    if (entity.isDone || homeworkKey(entity) in doneKeys) entity.copy(isDone = true) else entity
+                }
                 dao.clearHomework()
                 dao.insertHomeworkList(hwEntities)
                 hwStatus = "OK (${hwEntities.size})"
@@ -592,7 +596,11 @@ class DiaryRepository(
             }
 
             hwDeferred?.await()?.onSuccess { resp ->
-                val hwEntities = resp.payload.orEmpty().map { it.toEntity(today) }
+                val doneKeys = sessionManager.getDoneHomeworkKeys()
+                val hwEntities = resp.payload.orEmpty().map { dto ->
+                    val entity = dto.toEntity(today)
+                    if (entity.isDone || homeworkKey(entity) in doneKeys) entity.copy(isDone = true) else entity
+                }
                 dao.deleteHomeworkInDateRange(weekStart.format(isoDate), weekEnd.format(isoDate))
                 dao.insertHomeworkList(hwEntities)
                 hwMsg = "OK (${hwEntities.size})"
@@ -786,8 +794,16 @@ class DiaryRepository(
         else -> err.javaClass.simpleName + (err.message?.let { ": ${it.take(60)}" } ?: "")
     }
 
+    private fun homeworkKey(item: HomeworkEntity): String =
+        "${item.subject.trim()}|${item.dueDateIso.trim()}|${item.task.trim().hashCode()}"
+
     suspend fun toggleHomeworkDone(id: Long, currentDone: Boolean) = withContext(Dispatchers.IO) {
-        dao.setHomeworkDone(id, !currentDone)
+        val item = dao.getHomeworkSnapshot().firstOrNull { it.id == id }
+        val newDone = !currentDone
+        if (item != null) {
+            sessionManager.setHomeworkDoneKey(homeworkKey(item), newDone)
+        }
+        dao.setHomeworkDone(id, newDone)
         onCacheUpdated()
     }
 

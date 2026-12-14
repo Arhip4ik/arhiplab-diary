@@ -1,5 +1,6 @@
 package com.nothing.diary.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -11,17 +12,34 @@ import android.widget.RemoteViews
 import com.nothing.diary.MainActivity
 import com.nothing.diary.R
 import com.nothing.diary.data.local.DiaryDatabase
+import com.nothing.diary.data.local.HomeworkEntity
 import com.nothing.diary.data.local.LessonEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 class NothingDiaryWidgetProvider : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_AUTO_REFRESH) {
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    refreshAllNow(context)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
+    }
 
     override fun onUpdate(
         context: Context,
@@ -31,10 +49,7 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val views = buildRemoteViews(context)
-                appWidgetIds.forEach { id ->
-                    appWidgetManager.updateAppWidget(id, views)
-                }
+                refreshAllNow(context)
             } finally {
                 pendingResult.finish()
             }
@@ -42,7 +57,16 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val ACTION_AUTO_REFRESH = "com.nothing.diary.action.WIDGET_AUTO_REFRESH"
+
         fun refreshAll(context: Context) {
+            val appCtx = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                refreshAllNow(appCtx)
+            }
+        }
+
+        suspend fun refreshAllNow(context: Context) {
             val appCtx = context.applicationContext
             val manager = AppWidgetManager.getInstance(appCtx)
             val ids = manager.getAppWidgetIds(
@@ -50,15 +74,28 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
             )
             if (ids.isEmpty()) return
 
-            CoroutineScope(Dispatchers.IO).launch {
-                val views = buildRemoteViews(appCtx)
-                ids.forEach { id ->
-                    manager.updateAppWidget(id, views)
-                }
+            val (views, nextTriggerAtMillis) = buildRemoteViews(appCtx)
+            ids.forEach { id ->
+                manager.updateAppWidget(id, views)
             }
+            scheduleNextRefresh(appCtx, nextTriggerAtMillis)
         }
 
-        private suspend fun buildRemoteViews(context: Context): RemoteViews {
+        private fun scheduleNextRefresh(context: Context, triggerAtMillis: Long) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, NothingDiaryWidgetProvider::class.java).apply {
+                action = ACTION_AUTO_REFRESH
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                100,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarmManager.set(AlarmManager.RTC, triggerAtMillis, pendingIntent)
+        }
+
+        private suspend fun buildRemoteViews(context: Context): Pair<RemoteViews, Long> {
             val views = RemoteViews(context.packageName, R.layout.widget_diary)
             val dao = DiaryDatabase.getInstance(context).diaryDao()
             val lessons = dao.getAllLessonsSnapshot()
@@ -66,14 +103,23 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
 
             val today = LocalDate.now()
             val todayIso = today.toString()
+            val tomorrowIso = today.plusDays(1).toString()
             val now = LocalTime.now()
             val dateBadge = today.format(DateTimeFormatter.ofPattern("d MMM", Locale("ru")))
                 .uppercase()
                 .replace(".", "")
 
-            val pendingHw = homework.count { !it.isDone }
+            val actualPendingHw = homework.filter {
+                !it.isDone && (it.dueDateIso == todayIso || it.dueDateIso == tomorrowIso)
+            }
+            val pendingHw = actualPendingHw.size
             views.setTextViewText(R.id.widget_brand, "ARHIPLAB // $dateBadge")
-            views.setTextViewText(R.id.widget_hw_badge, "ДЗ: $pendingHw")
+            if (pendingHw > 0) {
+                views.setViewVisibility(R.id.widget_hw_badge, View.VISIBLE)
+                views.setTextViewText(R.id.widget_hw_badge, "ДЗ: $pendingHw")
+            } else {
+                views.setViewVisibility(R.id.widget_hw_badge, View.GONE)
+            }
 
             val todayLessons = lessons
                 .filter { it.dateIso == todayIso && !it.teacher.startsWith("ОТМЕНЁН") }
@@ -97,7 +143,7 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_primary_subject, l.subject)
                     views.setTextViewText(R.id.widget_primary_meta, "Каб. ${l.room} · ${l.teacher}")
 
-                    bindNextRows(views, upcomingToday.map { it.first })
+                    bindNextRows(views, upcomingToday.map { it.first }, actualPendingHw)
                 }
 
                 upcomingToday.isNotEmpty() -> {
@@ -110,7 +156,7 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.widget_primary_subject, first.subject)
                     views.setTextViewText(R.id.widget_primary_meta, "Каб. ${first.room} · ${first.teacher}")
 
-                    bindNextRows(views, upcomingToday.drop(1).map { it.first })
+                    bindNextRows(views, upcomingToday.drop(1).map { it.first }, actualPendingHw)
                 }
 
                 else -> {
@@ -141,7 +187,7 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
                         views.setTextViewText(R.id.widget_primary_subject, first.subject)
                         views.setTextViewText(R.id.widget_primary_meta, "Каб. ${first.room} · ${first.teacher}")
 
-                        bindNextRows(views, futureList.drop(1))
+                        bindNextRows(views, futureList.drop(1), actualPendingHw)
                     } else {
                         views.setTextViewText(
                             R.id.widget_primary_status,
@@ -153,7 +199,7 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
                             if (todayLessons.isNotEmpty()) "УРОКИ ОКОНЧЕНЫ" else "УРОКОВ НЕТ"
                         )
                         views.setTextViewText(R.id.widget_primary_meta, "Открой ArhipLab // Hub для синка")
-                        bindNextRows(views, emptyList())
+                        bindNextRows(views, emptyList(), actualPendingHw)
                     }
                 }
             }
@@ -169,10 +215,50 @@ class NothingDiaryWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-            return views
+            val nowMillis = System.currentTimeMillis()
+            val nextBoundaryTime = when {
+                current != null -> current.third
+                upcomingToday.isNotEmpty() -> upcomingToday.first().second
+                else -> null
+            }
+            val boundaryMillis = nextBoundaryTime?.let { t ->
+                LocalDateTime.of(today, t).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() + 2_000L
+            }
+            val defaultNextMillis = nowMillis + 15 * 60_000L
+            val nextTriggerAtMillis = if (boundaryMillis != null && boundaryMillis > nowMillis + 5_000L) {
+                minOf(boundaryMillis, defaultNextMillis)
+            } else {
+                defaultNextMillis
+            }
+
+            return views to nextTriggerAtMillis
         }
 
-        private fun bindNextRows(views: RemoteViews, nextLessons: List<LessonEntity>) {
+        private fun bindNextRows(
+            views: RemoteViews,
+            nextLessons: List<LessonEntity>,
+            upcomingHw: List<HomeworkEntity>
+        ) {
+            if (nextLessons.isEmpty()) {
+                val hw1 = upcomingHw.getOrNull(0)
+                val hw2 = upcomingHw.getOrNull(1)
+                if (hw1 != null) {
+                    views.setViewVisibility(R.id.widget_next_1, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_next_1, "ДЗ · ${hw1.subject}: ${hw1.task}")
+                } else {
+                    views.setViewVisibility(R.id.widget_next_1, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_next_1, "✓ НА БЛИЖАЙШИЕ ДНИ ДЗ СДЕЛАНО")
+                }
+
+                if (hw2 != null) {
+                    views.setViewVisibility(R.id.widget_next_2, View.VISIBLE)
+                    views.setTextViewText(R.id.widget_next_2, "ДЗ · ${hw2.subject}: ${hw2.task}")
+                } else {
+                    views.setViewVisibility(R.id.widget_next_2, View.GONE)
+                }
+                return
+            }
+
             val first = nextLessons.getOrNull(0)
             val second = nextLessons.getOrNull(1)
 

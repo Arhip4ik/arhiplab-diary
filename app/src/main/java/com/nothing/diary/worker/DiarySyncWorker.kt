@@ -34,7 +34,7 @@ class DiarySyncWorker(
         val app = applicationContext as? NothingDiaryApp ?: return Result.success()
         val sessionManager = app.container.sessionManager
         if (!sessionManager.isAuthenticated() || sessionManager.isDemoMode()) {
-            NothingDiaryWidgetProvider.refreshAll(applicationContext)
+            NothingDiaryWidgetProvider.refreshAllNow(applicationContext)
             return Result.success()
         }
 
@@ -88,7 +88,7 @@ class DiarySyncWorker(
             gradeIds = currentGrades.map { it.id },
             homeworkIds = currentHomework.map { it.id }
         )
-        NothingDiaryWidgetProvider.refreshAll(applicationContext)
+        NothingDiaryWidgetProvider.refreshAllNow(applicationContext)
         return Result.success()
     }
 

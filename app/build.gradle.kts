@@ -22,12 +22,25 @@ android {
         applicationId = "com.nothing.diary"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "2.6.1"
+        versionCode = 22
+        versionName = "2.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("public") {
+            dimension = "edition"
+            buildConfigField("boolean", "ENABLE_STAROSTA", "false")
+        }
+        create("starosta") {
+            dimension = "edition"
+            applicationIdSuffix = ".starosta"
+            buildConfigField("boolean", "ENABLE_STAROSTA", "true")
         }
     }
 

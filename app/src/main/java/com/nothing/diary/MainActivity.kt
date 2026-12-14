@@ -26,6 +26,7 @@ import com.nothing.diary.ui.auth.AuthScreen
 import com.nothing.diary.ui.main.MainScreen
 import com.nothing.diary.ui.main.MainViewModel
 import com.nothing.diary.ui.theme.NothingDiaryTheme
+import com.nothing.diary.widget.NothingDiaryWidgetProvider
 
 class MainActivity : ComponentActivity() {
 
@@ -73,6 +74,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        NothingDiaryWidgetProvider.refreshAll(this)
+    }
 }
 
 private object Routes {
@@ -108,7 +114,8 @@ private fun DiaryNavGraph(container: AppContainer) {
             val mainViewModel: MainViewModel = viewModel(
                 factory = MainViewModel.Factory(
                     repository = container.repository,
-                    sessionManager = container.sessionManager
+                    sessionManager = container.sessionManager,
+                    starostaStorage = container.starostaStorage
                 )
             )
             MainScreen(

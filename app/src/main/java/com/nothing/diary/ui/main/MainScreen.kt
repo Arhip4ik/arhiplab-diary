@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Grade
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -79,17 +80,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nothing.diary.ui.common.LegalDocDialog
 import com.nothing.diary.ui.common.LegalDocType
@@ -137,6 +146,7 @@ fun MainScreen(
     val lessons by viewModel.lessons.collectAsStateWithLifecycle()
     val grades by viewModel.grades.collectAsStateWithLifecycle()
     val subjectSummaries by viewModel.subjectSummaries.collectAsStateWithLifecycle()
+    val starostaStudents by viewModel.starostaStudents.collectAsStateWithLifecycle()
 
     var showQuickAddSheet by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
@@ -316,6 +326,14 @@ fun MainScreen(
                         onSelectDate = viewModel::selectGradesDate,
                         onToggleShowAllWeek = viewModel::toggleShowAllGradesInWeek,
                         onShiftWeek = viewModel::shiftGradesWeek
+                    )
+                    MainTab.STAROSTA -> StarostaTabContent(
+                        students = starostaStudents,
+                        onSetStatus = viewModel::setStarostaStatus,
+                        onCycleStatus = viewModel::cycleStarostaStatus,
+                        onAddStudents = viewModel::addStarostaStudents,
+                        onRemoveStudent = viewModel::removeStarostaStudent,
+                        onMarkAllPresent = viewModel::markAllStarostaPresent
                     )
                 }
             }
@@ -531,15 +549,24 @@ private fun NothingBottomBar(
                     }
                 }
 
+                val density = LocalDensity.current
+                val haptic = LocalHapticFeedback.current
+                val currentSelectedTab by rememberUpdatedState(selectedTab)
+                var isDragging by remember { mutableStateOf(false) }
+                var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(4.dp)
                 ) {
-                    val tabs = MainTab.entries
+                    val tabs = remember { MainTab.visibleTabs }
                     val tabWidth = maxWidth / tabs.size
+                    val tabWidthPx = with(density) { tabWidth.toPx() }
+                    val maxOffsetPx = tabWidthPx * (tabs.size - 1)
                     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
-                    val indicatorOffset by animateDpAsState(
+
+                    val animatedOffset by animateDpAsState(
                         targetValue = tabWidth * selectedIndex,
                         animationSpec = spring(
                             dampingRatio = 0.78f,
@@ -547,26 +574,66 @@ private fun NothingBottomBar(
                         ),
                         label = "BottomBarPillOffset"
                     )
+                    val pillScale by animateFloatAsState(
+                        targetValue = if (isDragging) 1.05f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "BottomBarPillScale"
+                    )
+                    val activeOffset = if (isDragging) {
+                        with(density) { dragOffsetPx.toDp() }
+                    } else {
+                        animatedOffset
+                    }
 
-                    // Outlined subtle pill behind active tab
+                    // Outlined subtle pill behind active tab (tracks finger during drag like iOS)
                     Box(
                         modifier = Modifier
-                            .offset(x = indicatorOffset)
+                            .offset(x = activeOffset)
                             .width(tabWidth)
                             .fillMaxHeight()
+                            .scale(pillScale)
                             .clip(RoundedCornerShape(26.dp))
-                            .background(NothingWhite.copy(alpha = 0.07f))
+                            .background(NothingWhite.copy(alpha = if (isDragging) 0.12f else 0.07f))
                             .border(
                                 width = 1.dp,
-                                color = NothingWhite.copy(alpha = 0.16f),
+                                color = NothingWhite.copy(alpha = if (isDragging) 0.28f else 0.16f),
                                 shape = RoundedCornerShape(26.dp)
                             )
                     )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxSize()
-                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(tabs.size, tabWidthPx) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { startOffset ->
+                                        isDragging = true
+                                        dragOffsetPx = (startOffset.x - tabWidthPx / 2f)
+                                            .coerceIn(0f, maxOffsetPx)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragOffsetPx = (dragOffsetPx + dragAmount)
+                                            .coerceIn(0f, maxOffsetPx)
+                                        val hoveredIndex = ((dragOffsetPx + tabWidthPx / 2f) / tabWidthPx)
+                                            .toInt()
+                                            .coerceIn(0, tabs.lastIndex)
+                                        val targetTab = tabs[hoveredIndex]
+                                        if (targetTab != currentSelectedTab) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectTab(targetTab)
+                                        }
+                                    },
+                                    onDragEnd = { isDragging = false },
+                                    onDragCancel = { isDragging = false }
+                                )
+                            }
+                    ) {
                     tabs.forEach { tab ->
                         val selected = tab == selectedTab
                         val contentColor by animateColorAsState(
@@ -587,6 +654,7 @@ private fun NothingBottomBar(
                             MainTab.HOMEWORK -> Icons.Default.Checklist
                             MainTab.LESSONS -> Icons.Default.Schedule
                             MainTab.GRADES -> Icons.Default.Grade
+                            MainTab.STAROSTA -> Icons.Default.Groups
                         }
 
                         Column(
@@ -599,7 +667,10 @@ private fun NothingBottomBar(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
-                                ) { onSelectTab(tab) }
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectTab(tab)
+                                }
                         ) {
                             Icon(
                                 imageVector = icon,
@@ -614,8 +685,8 @@ private fun NothingBottomBar(
                                 text = tab.shortLabel,
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold,
-                                fontSize = 10.sp,
-                                letterSpacing = 0.6.sp,
+                                fontSize = if (tabs.size > 4) 9.sp else 10.sp,
+                                letterSpacing = if (tabs.size > 4) 0.3.sp else 0.6.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 color = contentColor
@@ -1488,6 +1559,64 @@ private fun SettingsSheetContent(
                         )
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        val uriHandler = LocalUriHandler.current
+        Surface(
+            color = NothingSurface,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, NothingBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable {
+                    runCatching {
+                        uriHandler.openUri("https://www.donationalerts.com/r/arhiplab")
+                    }
+                }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(NothingRed)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "ПОДДЕРЖАТЬ ПРОЕКТ",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.sp,
+                            color = NothingWhite
+                        )
+                        Text(
+                            text = "DONATIONALERTS // СБП · КРИПТА",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            color = NothingMuted
+                        )
+                    }
+                }
+                Text(
+                    text = "↗",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = NothingMuted
+                )
             }
         }
 

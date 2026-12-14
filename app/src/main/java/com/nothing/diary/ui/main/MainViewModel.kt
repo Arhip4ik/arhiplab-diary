@@ -5,11 +5,15 @@ import android.webkit.WebStorage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.nothing.diary.BuildConfig
 import com.nothing.diary.data.local.AppThemeMode
+import com.nothing.diary.data.local.AttendanceStatus
 import com.nothing.diary.data.local.GradeEntity
 import com.nothing.diary.data.local.HomeworkEntity
 import com.nothing.diary.data.local.LessonEntity
 import com.nothing.diary.data.local.SessionManager
+import com.nothing.diary.data.local.StarostaStorage
+import com.nothing.diary.data.local.StarostaStudent
 import com.nothing.diary.data.local.SubjectSummaryEntity
 import com.nothing.diary.data.local.WallPostEntity
 import com.nothing.diary.data.repository.DiaryRepository
@@ -31,16 +35,31 @@ enum class MainTab(val label: String, val shortLabel: String) {
     WALL("Стена", "СТЕНА"),
     HOMEWORK("ДЗ", "ДЗ"),
     LESSONS("Уроки", "УРОКИ"),
-    GRADES("Оценки", "ОЦЕНКИ")
+    GRADES("Оценки", "ОЦЕНКИ"),
+    STAROSTA("Староста", "КЛАСС");
+
+    companion object {
+        val visibleTabs: List<MainTab>
+            get() = if (BuildConfig.ENABLE_STAROSTA) entries else entries.filter { it != STAROSTA }
+    }
 }
 
 class MainViewModel(
     private val repository: DiaryRepository,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val starostaStorage: StarostaStorage
 ) : ViewModel() {
 
     private val _selectedTab = MutableStateFlow(MainTab.WALL)
     val selectedTab: StateFlow<MainTab> = _selectedTab.asStateFlow()
+
+    val starostaStudents: StateFlow<List<StarostaStudent>> = starostaStorage.students
+
+    fun setStarostaStatus(id: String, status: AttendanceStatus) = starostaStorage.setStatus(id, status)
+    fun cycleStarostaStatus(id: String) = starostaStorage.cycleStatus(id)
+    fun addStarostaStudents(rawInput: String) = starostaStorage.addStudentsFromInput(rawInput)
+    fun removeStarostaStudent(id: String) = starostaStorage.removeStudent(id)
+    fun markAllStarostaPresent() = starostaStorage.markAllPresent()
 
     val themeMode: StateFlow<AppThemeMode> = sessionManager.themeMode
 
@@ -118,7 +137,12 @@ class MainViewModel(
     }
 
     fun selectLessonDate(date: LocalDate) {
+        val prevMonday = _selectedLessonDate.value.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val newMonday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         _selectedLessonDate.value = date
+        if (newMonday != prevMonday) {
+            syncWeekFor(date)
+        }
     }
 
     fun shiftLessonWeek(deltaWeeks: Long) {
@@ -128,8 +152,13 @@ class MainViewModel(
     }
 
     fun selectHomeworkDate(date: LocalDate) {
+        val prevMonday = _selectedHomeworkDate.value.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val newMonday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         _selectedHomeworkDate.value = date
         _showAllHomeworkInWeek.value = false
+        if (newMonday != prevMonday) {
+            syncWeekFor(date)
+        }
     }
 
     fun toggleShowAllHomeworkInWeek() {
@@ -279,11 +308,12 @@ class MainViewModel(
 
     class Factory(
         private val repository: DiaryRepository,
-        private val sessionManager: SessionManager
+        private val sessionManager: SessionManager,
+        private val starostaStorage: StarostaStorage
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, sessionManager) as T
+            return MainViewModel(repository, sessionManager, starostaStorage) as T
         }
     }
 }
